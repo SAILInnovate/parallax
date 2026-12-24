@@ -2,7 +2,8 @@
 const $ = (id) => document.getElementById(id),
   screenCanvas = $("screen");
 ctx = screenCanvas.getContext("2d", { alpha: false });
-let started,
+let animationId,
+  started,
   playing = false,
   free = null,
   seconds = 0,
@@ -24,6 +25,7 @@ function updateControls() {
   $("play").textContent = playing ? "Pause" : "Play";
 }
 function pause() {
+  cancelAnimationFrame(animationId);
   playing = false;
   updateControls();
 }
@@ -32,7 +34,7 @@ function animate(now) {
   seconds = Math.max(0, Math.min(duration, (now - started) / 1000));
   frame(seconds);
   updateControls();
-  if (seconds < duration) requestAnimationFrame(animate);
+  if (seconds < duration) animationId = requestAnimationFrame(animate);
   else {
     pause();
     if (recording) recording.stop();
@@ -44,11 +46,15 @@ function play(t = 0) {
   started = performance.now() - 1000 * t;
   if (!playing) {
     playing = true;
-    requestAnimationFrame(animate);
+    animationId = requestAnimationFrame(animate);
   }
   updateControls();
 }
 function ready() {
+  $("save").hidden = true;
+  $("save").removeAttribute("href");
+  if (download) URL.revokeObjectURL(download);
+  download = null;
   lock(false);
   statusText(
     "Drag to rotate. Scroll to zoom. New images are cropped to 4:5 and processed on this device.",

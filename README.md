@@ -1,5 +1,7 @@
 # Parallax
 
+[**Try Parallax in your browser**](https://sailinnovate.github.io/parallax/)
+
 I wanted to see what would happen if I could move a camera after taking a picture.
 
 Parallax estimates depth from a still image and turns it into a point cloud you can rotate in the browser. Look just behind the robot. The gap in the floor is where the robot blocked the view.
