@@ -13,6 +13,19 @@
   </head>
   <body>
     <main>
+      <section class="top">
+        <h1>Parallax</h1>
+        <div class="row">
+          <button id="upload" class="primary">Choose image</button>
+          <button id="camera">Use camera</button>
+        </div>
+        <input
+          type="file"
+          id="file"
+          hidden
+          accept="image/png,image/jpeg,image/webp,image/avif"
+        />
+      </section>
       <section class="viewer">
         <canvas
           id="screen"
@@ -21,7 +34,13 @@
           tabindex="0"
           aria-label="Point cloud viewer. Drag or use the arrow keys to rotate. Scroll to zoom."
         ></canvas>
-        <div class="transport">
+      </section>
+      <section class="panel">
+        <div class="row modes" aria-label="View">
+          <button id="orbit">3D view</button><button id="depth">Depth</button
+          ><button id="cut">Cutout</button>
+        </div>
+        <div class="transport" id="transport">
           <button id="play">Play</button
           ><input
             id="seek"
@@ -33,35 +52,60 @@
             step="0.01"
           /><output id="time">0:00</output>
         </div>
-      </section>
-      <section class="panel">
-        <h1>Parallax</h1>
-        <p class="intro">
-          Turn one image into a 3D point cloud. Drag to look behind the objects
-          in it.
-        </p>
-        <div class="controls">
-          <div class="row">
-            <button id="upload" class="primary">Choose image</button
-            ><button id="camera">Use camera</button>
+
+        <div class="tools" id="tools" hidden>
+          <div class="measure">
+            <label for="low">Relative depth</label><output id="band"></output>
           </div>
-          <input
-            type="file"
-            id="file"
-            hidden
-            accept="image/png,image/jpeg,image/webp,image/avif"
-          />
+          <div class="sliders" id="sliders">
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value="0"
+              id="low"
+              aria-label="Far limit"
+            />
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value="100"
+              id="high"
+              aria-label="Near limit"
+            />
+          </div>
+          <div class="limits">
+            <span>Far</span><output id="kept"></output><span>Near</span>
+          </div>
           <div class="row">
-            <button id="orbit">Orbit</button
-            ><button id="depth">Show depth</button
+            <button id="export" class="primary">Save PNG</button
+            ><button id="mask">Save mask</button
+            ><button id="clear">Clear</button>
+          </div>
+        </div>
+        <div id="legend" hidden><span>Far</span><i></i><span>Near</span></div>
+        <div class="controls">
+          <div class="row" id="videoTools">
+            <button id="record">Record 16-second clip</button
             ><button id="reset">Reset</button>
           </div>
-          <button id="record">Record 16-second clip</button>
           <div id="status" role="status">Loading the example…</div>
           <a id="save" hidden>Save video</a>
         </div>
         <details>
           <summary>How it works</summary>
+          <p>
+            Use Cutout to keep a slice of the scene. Move both handles, then tap
+            a region to keep only that connected area. Save PNG gives you the
+            original colours with transparency. Save mask gives you the same
+            selection in black and white. Both use the 4:5 crop.
+          </p>
+          <p>
+            Each image gets its own scale from 0 (far) to 100 (near). The
+            percentage counts selected samples. Similar scores can merge
+            unrelated objects. Always inspect the edges.
+          </p>
           <p>
             The model estimates relative depth from a single centre crop. Each
             sample becomes a point in 3D. Gaps show up when you rotate because
@@ -82,6 +126,15 @@
         </footer>
       </section>
     </main>
+    <dialog id="confirm">
+      <h2 id="filename"></h2>
+      <canvas id="preview" width="540" height="675"></canvas>
+      <p>4:5 centre crop. Processed on this device.</p>
+      <div class="row">
+        <button id="back">Cancel</button
+        ><button id="estimate" class="primary">Estimate depth</button>
+      </div>
+    </dialog>
     <dialog id="capture">
       <video id="video" playsinline muted autoplay></video>
       <div class="row">
@@ -92,6 +145,7 @@
     <script src="vendor/ort.wasm.min.js"></script>
     <script src="infer.js"></script>
     <script src="cloud.js"></script>
+    <script src="cutout.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

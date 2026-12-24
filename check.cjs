@@ -51,3 +51,13 @@ assert.ok(rgba.includes(0xff0d0804));
   { assert, depth, canvas, createCanvas: () => canvas },
 );
 console.log("Verified weights, sample depth, projection and rotation.");
+const select = vm.runInNewContext(
+  fs.readFileSync("cutout.js", "utf8") + "\nselectPixels",
+);
+const test = Uint16Array.of(65535, 0, 30000, 30000, 0, 32000, 0, 0, 31000);
+assert.equal(select(test, 3, 0, 100).count, 9);
+assert.equal(select(test, 3, 30, 60).count, 4);
+assert.equal(select(test, 3, 30, 60, 2).count, 3);
+assert.equal(select(test, 3, 30, 60, 3).count, 1);
+assert.equal(select(test, 3, 30, 60, 0).count, 0);
+console.log("Verified range and connected regions.");

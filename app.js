@@ -14,6 +14,153 @@ let animationId,
   sourceDemo,
   depthDemo;
 const statusText = (s) => ($("status").textContent = s);
+let mode = "orbit",
+  seed = -1,
+  pending;
+const matte = layer(mw, mh),
+  alphaContext = matte.getContext("2d");
+const rgbaMask = alphaContext.createImageData(mw, mh),
+  cutout = layer(),
+  cutContext = cutout.getContext("2d");
+const board = layer(64, 64),
+  squares = board.getContext("2d");
+squares.fillStyle = "#272727";
+squares.fillRect(0, 0, 64, 64);
+squares.fillStyle = "#363636";
+squares.fillRect(0, 0, 32, 32);
+squares.fillRect(32, 32, 32, 32);
+const backdrop = ctx.createPattern(board, "repeat");
+function setMode(id) {
+  mode = id;
+  for (let name of ["cut", "orbit", "depth"])
+    $(name).setAttribute("aria-pressed", String(name === id));
+  $("tools").hidden = id !== "cut";
+  $("legend").hidden = id !== "depth";
+  $("transport").hidden = $("videoTools").hidden = id === "cut";
+  screenCanvas.classList.toggle("selecting", id === "cut");
+  screenCanvas.setAttribute(
+    "aria-label",
+    id === "cut"
+      ? "Click to keep a connected region in the selected range."
+      : "Point cloud. Drag or use the arrow keys to rotate. Scroll to zoom.",
+  );
+  if (id === "orbit")
+    statusText(
+      "Drag to rotate. Scroll to zoom. Try Cutout to separate layers by depth.",
+    );
+  if (id === "depth")
+    statusText(
+      "Estimated depth within this image. Colours show relative positions, not metres.",
+    );
+}
+function resetSelection() {
+  $("low").value = 0;
+  $("high").value = 100;
+  seed = -1;
+}
+function showCutout() {
+  const lo = +$("low").value,
+    hi = +$("high").value;
+  $("band").textContent = lo + " – " + hi;
+  $("sliders").style.setProperty("--lo", lo + "%");
+  $("sliders").style.setProperty("--hi", hi + "%");
+  $("low").style.zIndex = hi > 95 ? "0" : "1";
+  $("high").style.zIndex = lo < 5 ? "1" : "0";
+  if (seed >= 0 && (D[seed] * 100 < lo * 65535 || D[seed] * 100 > hi * 65535))
+    seed = -1;
+  const { alpha, count } = selectPixels(D, mw, lo, hi, seed);
+  $("kept").textContent = ((100 * count) / n).toFixed(1) + "% kept";
+  $("mask").disabled = $("export").disabled = count === 0;
+  for (let i = 0; i < n; i++) {
+    const k = i * 4;
+    rgbaMask.data[k] = rgbaMask.data[k + 1] = rgbaMask.data[k + 2] = 255;
+    rgbaMask.data[k + 3] = alpha[i];
+  }
+  alphaContext.putImageData(rgbaMask, 0, 0);
+  cutContext.clearRect(0, 0, W, H);
+  cutContext.drawImage(source, 0, 0, W, H);
+  cutContext.globalCompositeOperation = "destination-in";
+  cutContext.drawImage(matte, 0, 0, W, H);
+  cutContext.globalCompositeOperation = "source-over";
+  ctx.fillStyle = backdrop;
+  ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(cutout, 0, 0);
+  statusText(
+    !count
+      ? "No samples in this range. Widen it or press Clear."
+      : seed >= 0
+        ? "Selected one region. Tap it again to restore the full range."
+        : "Move the handles, then tap a region to keep it. Scores apply only to this image.",
+  );
+}
+function chooseRegion(e) {
+  const r = screenCanvas.getBoundingClientRect();
+  const i =
+    Math.min(mw - 1, Math.floor(((e.clientX - r.x) * mw) / r.width)) +
+    mw * Math.min(mh - 1, Math.floor(((e.clientY - r.y) * mh) / r.height));
+  const score = (D[i] * 100) / 65535;
+  if (score < +$("low").value || score > +$("high").value) {
+    statusText(
+      "That point is outside the selected range. Widen the range to include it.",
+    );
+    return;
+  }
+  seed = seed >= 0 && rgbaMask.data[4 * i + 3] ? -1 : i;
+  showCutout();
+  statusText(
+    "Relative depth here: " +
+      score.toFixed(1) +
+      " out of 100. " +
+      (seed >= 0
+        ? "One region selected. Tap again to undo."
+        : "Showing the full selection."),
+  );
+}
+$("low").oninput = () => {
+  $("low").value = Math.min(+$("low").value, +$("high").value - 1);
+  showCutout();
+};
+$("high").oninput = () => {
+  $("high").value = Math.max(+$("high").value, +$("low").value + 1);
+  showCutout();
+};
+$("cut").onclick = () => {
+  pause();
+  setMode("cut");
+  showCutout();
+};
+$("clear").onclick = () => {
+  resetSelection();
+  showCutout();
+};
+function exportLayer(binary) {
+  let canvas = cutout;
+  if (binary) {
+    canvas = layer();
+    const c = canvas.getContext("2d");
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, W, H);
+    c.imageSmoothingEnabled = false;
+    c.drawImage(matte, 0, 0, W, H);
+  }
+  canvas.toBlob((blob) => {
+    if (!blob) {
+      statusText("PNG export failed. Try again.");
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = binary ? "Parallax-mask.png" : "Parallax-cutout.png";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    statusText(
+      binary ? "Saved a black and white mask." : "Saved a transparent PNG.",
+    );
+  }, "image/png");
+}
+$("export").onclick = () => exportLayer(false);
+$("mask").onclick = () => exportLayer(true);
+
 function lock(value) {
   busy = value;
   for (const b of document.querySelectorAll("main button,main input"))
@@ -41,6 +188,7 @@ function animate(now) {
   }
 }
 function play(t = 0) {
+  setMode("orbit");
   free = null;
   seconds = t;
   started = performance.now() - 1000 * t;
@@ -51,15 +199,21 @@ function play(t = 0) {
   updateControls();
 }
 function ready() {
+  resetSelection();
+  setMode("orbit");
   $("save").hidden = true;
   $("save").removeAttribute("href");
   if (download) URL.revokeObjectURL(download);
   download = null;
   lock(false);
-  statusText(
-    "Drag to rotate. Scroll to zoom. New images are cropped to 4:5 and processed on this device.",
-  );
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+
+  if (!example) {
+    pause();
+    seconds = 0;
+    free = { yaw: 0, pitch: 0, range: 1.05, heat: 0 };
+    frame(0, free);
+    updateControls();
+  } else if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
     pause();
     free = null;
     seconds = 0;
@@ -82,17 +236,20 @@ $("play").onclick = () =>
 $("seek").oninput = (e) => {
   pause();
   free = null;
+  setMode("orbit");
   seconds = +e.target.value;
   frame(seconds);
   updateControls();
 };
 $("orbit").onclick = () => {
   orbit();
+  setMode("orbit");
   free.heat = 0;
   frame(0, free);
 };
 $("depth").onclick = () => {
   orbit();
+  setMode("depth");
   free.heat = 1;
   frame(0, free);
 };
@@ -104,6 +261,10 @@ $("reset").onclick = () => {
 let drag;
 screenCanvas.onpointerdown = (e) => {
   if (busy) return;
+  if (mode === "cut") {
+    chooseRegion(e);
+    return;
+  }
   screenCanvas.setPointerCapture(e.pointerId);
   drag = [e.clientX, e.clientY];
 };
@@ -114,14 +275,14 @@ screenCanvas.onpointermove = (e) => {
   drag = [e.clientX, e.clientY];
 };
 screenCanvas.onwheel = (e) => {
-  if (busy) return;
+  if (busy || mode === "cut") return;
   e.preventDefault();
   orbit();
   free.range = Math.max(0.88, Math.min(4, free.range + e.deltaY * 0.002));
   frame(0, free);
 };
 screenCanvas.onkeydown = (e) => {
-  if (busy) return;
+  if (busy || mode === "cut") return;
   const delta = {
     ArrowLeft: [-0.08, 0],
     ArrowRight: [0.08, 0],
@@ -147,6 +308,7 @@ async function imageFrom(url) {
 async function processImage(img) {
   pause();
   lock(true);
+  setMode("orbit");
   statusText(
     "Estimating depth on your device. The first run may take a moment…",
   );
@@ -169,6 +331,8 @@ async function processImage(img) {
       H,
     );
     ctx.drawImage(c, 0, 0);
+    fade(1070, 280, "#0000", "#000c");
+    txt("Estimating depth…", 540, 1236, 51, "#fff", "center");
     const model = await asset("depth.onnx");
     ort.env.wasm.wasmPaths = new URL("vendor/", location.href).href;
     const depth = await estimate(ort, model, sample(c));
@@ -190,12 +354,39 @@ $("file").onchange = async (e) => {
   let url = URL.createObjectURL(file);
   e.target.value = "";
   try {
-    await processImage(await imageFrom(url));
+    pending = await imageFrom(url);
+    pause();
+    $("filename").textContent = file.name;
+    const crop = $("preview"),
+      w = Math.min(pending.width, pending.height * 0.8),
+      h = w * 1.25;
+    crop.getContext("2d").clearRect(0, 0, crop.width, crop.height);
+    crop
+      .getContext("2d")
+      .drawImage(
+        pending,
+        (pending.width - w) / 2,
+        (pending.height - h) / 2,
+        w,
+        h,
+        0,
+        0,
+        crop.width,
+        crop.height,
+      );
+    $("confirm").showModal();
   } catch {
     statusText("Choose a JPEG, PNG, WebP or AVIF image.");
   } finally {
     URL.revokeObjectURL(url);
   }
+};
+$("confirm").onclose = () => (pending = null);
+$("back").onclick = () => $("confirm").close();
+$("estimate").onclick = () => {
+  const img = pending;
+  $("confirm").close();
+  processImage(img);
 };
 function closeCamera() {
   stream?.getTracks().forEach((track) => track.stop());
