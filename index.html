@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Parallax by SAIL</title>
+    <meta
+      name="description"
+      content="Turn one image into a 3D point cloud you can rotate. A browser experiment by Charles Charles-Fredrick."
+    />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <section class="viewer">
+        <canvas
+          id="screen"
+          width="1080"
+          height="1350"
+          tabindex="0"
+          aria-label="Point cloud viewer. Drag or use the arrow keys to rotate. Scroll to zoom."
+        ></canvas>
+        <div class="transport">
+          <button id="play">Play</button
+          ><input
+            id="seek"
+            aria-label="Film position"
+            type="range"
+            value="0"
+            min="0"
+            max="16"
+            step="0.01"
+          /><output id="time">0:00</output>
+        </div>
+      </section>
+      <section class="panel">
+        <h1>Parallax</h1>
+        <p class="intro">
+          Turn one image into a 3D point cloud. Drag to look behind the objects
+          in it.
+        </p>
+        <div class="controls">
+          <div class="row">
+            <button id="upload" class="primary">Choose image</button
+            ><button id="camera">Use camera</button>
+          </div>
+          <input
+            type="file"
+            id="file"
+            hidden
+            accept="image/png,image/jpeg,image/webp,image/avif"
+          />
+          <div class="row">
+            <button id="orbit">Orbit</button
+            ><button id="depth">Show depth</button
+            ><button id="reset">Reset</button>
+          </div>
+          <button id="record">Record 16-second clip</button>
+          <div id="status" role="status">Loading the example…</div>
+          <a id="save" hidden>Save video</a>
+        </div>
+        <details>
+          <summary>How it works</summary>
+          <p>
+            The model estimates relative depth from a single centre crop. Each
+            sample becomes a point in 3D. Gaps show up when you rotate because
+            the input only shows one side of the scene. The colours are visual
+            cues. Distances are uncalibrated.
+          </p>
+          <p>
+            The example uses an AI-generated image and cached depth. New images
+            run locally using Depth Anything V2 Small and ONNX Runtime Web. Your
+            image stays in this tab.
+          </p>
+        </details>
+        <footer>
+          <span
+            >By <a href="https://sail.care">Charles Charles-Fredrick</a></span
+          >
+          <a href="https://github.com/SAILInnovate/parallax">Source code ↗</a>
+        </footer>
+      </section>
+    </main>
+    <dialog id="capture">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="row">
+        <button id="cancel">Cancel</button
+        ><button class="primary" id="shoot">Take frame</button>
+      </div>
+    </dialog>
+    <script src="vendor/ort.wasm.min.js"></script>
+    <script src="infer.js"></script>
+    <script src="cloud.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
